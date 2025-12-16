@@ -18,16 +18,16 @@ app = Flask(__name__)
 app.secret_key = 'f3956c777cebc566ffb95408917364c2'
 
 UPLOAD_FOLDER = 'static/uploads'
-MODEL_PATH = 'model/tea_effnet.pth'  # Changed to tea model
-DISEASE_JSON_PATH = 'tea_disease_info.json'  # Changed to tea disease info
+MODEL_PATH = 'model/tea_effnet.pth'
+DISEASE_JSON_PATH = 'tea_disease_info.json'
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 # === Mail Configuration ===
 app.config['MAIL_SERVER'] = 'smtp.gmail.com'
 app.config['MAIL_PORT'] = 587
 app.config['MAIL_USE_TLS'] = True
-app.config['MAIL_USERNAME'] = 'v9630094@gmail.com'  # Update with your email
-app.config['MAIL_PASSWORD'] = 'rtwt opco zptt jwvz'  # Update with your app password
+app.config['MAIL_USERNAME'] = 'v9630094@gmail.com'
+app.config['MAIL_PASSWORD'] = 'rtwt opco zptt jwvz'
 mail = Mail(app)
 
 # === Device Configuration ===
@@ -43,7 +43,7 @@ model.classifier[1] = nn.Linear(model.classifier[1].in_features, len(class_names
 model.load_state_dict(checkpoint['model_state_dict'])
 model.to(device)
 model.eval()
-print("🧠 Tea EfficientNet model loaded.")
+print("🧠 Tea Plant EfficientNet model loaded.")
 
 # === Transform ===
 transform = transforms.Compose([
@@ -65,6 +65,7 @@ try:
         _used_encoding = 'utf-8'
 except UnicodeDecodeError:
     try:
+        # try with cp1252 (windows default) or latin-1 as a permissive fallback
         with open(DISEASE_JSON_PATH, 'r', encoding='cp1252') as f:
             raw_disease_details = json.load(f)
             _used_encoding = 'cp1252'
@@ -111,7 +112,7 @@ def send_daily_report():
     try:
         msg = Message("📊 Daily Click Report - Tea Plant Disease Detection",
                       sender=app.config['MAIL_USERNAME'],
-                      recipients=['tdaitech@gmail.com'])  # Update recipient email
+                      recipients=['cropai2025@gmail.com'])
         times = "\n".join(daily_stats["timestamps"])
         msg.body = f"Total Clicks Today: {daily_stats['count']}\n\nTimes:\n{times}"
         mail.send(msg)
@@ -120,9 +121,12 @@ def send_daily_report():
     except Exception as e:
         print("❌ Error sending daily report:", e)
 
-scheduler = BackgroundScheduler(daemon=True)
-scheduler.add_job(send_daily_report, 'cron', hour=23, minute=59)
-scheduler.start()
+try:
+    scheduler = BackgroundScheduler(daemon=True)
+    scheduler.add_job(send_daily_report, 'cron', hour=23, minute=59)
+    scheduler.start()
+except Exception as e:
+    print(f"⚠️ Scheduler initialization failed: {e}")
 
 # === Image Split ===
 def split_image_regions(image, grid=(2,2)):
@@ -140,7 +144,7 @@ def send_prediction_result_email(filename, prediction_results, image_path=None):
     try:
         msg = Message("🍵 New Tea Plant Disease Detection Result",
                       sender=app.config['MAIL_USERNAME'],
-                      recipients=['tdaitech@gmail.com'])  # Update recipient email
+                      recipients=['cropai2025@gmail.com'])
         
         # Create email body with prediction results
         email_body = f"""
@@ -160,12 +164,12 @@ def send_prediction_result_email(filename, prediction_results, image_path=None):
             🎯 Result {i}:
             Disease: {label}
             
-            📝 Explanation: {details['explanation']}
-            💧 Water Requirements: {details['water']}
-            🌱 Fertilizer: {details['fertilizer']}
-            💊 Medicine: {', '.join(details['medicine'])}
-            🌿 Organic Medicine: {', '.join(details['organic_medicine'])}
-            🛡️ Prevention: {details['prevention']}
+            📝 Explanation: {details.get('explanation', f'Detected {label}')}
+            💧 Water Requirements: {details.get('water', 'N/A')}
+            🌱 Fertilizer: {details.get('fertilizer', 'N/A')}
+            💊 Medicine: {', '.join(details.get('medicine', ['N/A']))}
+            🌿 Organic Medicine: {', '.join(details.get('organic_medicine', ['N/A']))}
+            🛡️ Prevention: {details.get('prevention', 'N/A')}
             {'='*50}
             """
         
@@ -182,9 +186,9 @@ def send_prediction_result_email(filename, prediction_results, image_path=None):
     except Exception as e:
         print("❌ Error sending prediction result email:", e)
 
-# === Extract details from new JSON format ===
+# === Extract details from new JSON format with multiple languages ===
 def extract_disease_details(disease_data, label):
-    """Extract disease details from the JSON format"""
+    """Extract disease details from the JSON format with multiple languages"""
     if not disease_data:
         return {
             "explanation": f"Detected {label}.",
@@ -192,10 +196,64 @@ def extract_disease_details(disease_data, label):
             "fertilizer": "N/A", 
             "medicine": ["N/A"],
             "organic_medicine": ["N/A"],
-            "prevention": "N/A"
+            "prevention": "N/A",
+            "tamil": {
+                "பெயர்": label,
+                "வகை": "N/A",
+                "உரம்": "N/A",
+                "நீர்": "N/A",
+                "மருந்து": ["N/A"],
+                "கரிம மருந்து": ["N/A"],
+                "தடுப்பு முறைகள்": "N/A"
+            },
+            "hindi": {
+                "नाम": label,
+                "प्रकार": "N/A",
+                "उर्वरक": "N/A",
+                "पानी": "N/A",
+                "दवा": ["N/A"],
+                "जैविक दवा": ["N/A"],
+                "रोकथाम": "N/A"
+            },
+            "malayalam": {
+                "പേര്": label,
+                "തരം": "N/A",
+                "വളം": "N/A",
+                "വെള്ളം": "N/A",
+                "മരുന്ന്": ["N/A"],
+                "ജൈവ മരുന്ന്": ["N/A"],
+                "തടയൽ": "N/A"
+            },
+            "telugu": {
+                "పేరు": label,
+                "రకం": "N/A",
+                "ఎరువు": "N/A",
+                "నీరు": "N/A",
+                "మందు": ["N/A"],
+                "సేంద్రియ మందు": ["N/A"],
+                "నివారణ": "N/A"
+            },
+            "kannada": {
+                "ಹೆಸರು": label,
+                "ರೀತಿ": "N/A",
+                "ಎರುವು": "N/A",
+                "ನೀರು": "N/A",
+                "ಮದ್ದು": ["N/A"],
+                "ಸಾವಯವ ಮದ್ದು": ["N/A"],
+                "ತಡೆಗಟ್ಟುವಿಕೆ": "N/A"
+            },
+            "urdu": {
+                "نام": label,
+                "قسم": "N/A",
+                "کھاد": "N/A",
+                "پانی": "N/A",
+                "دوا": ["N/A"],
+                "نامیاتی دوا": ["N/A"],
+                "روک تھام": "N/A"
+            }
         }
     
-    # Extract details
+    # Extract English details (default/fallback)
     explanation = disease_data.get("explanation", f"Detected {label}.")
     water = disease_data.get("water", "N/A")
     fertilizer = disease_data.get("fertilizer", "N/A")
@@ -203,13 +261,124 @@ def extract_disease_details(disease_data, label):
     organic_medicine = disease_data.get("organic_medicine", ["N/A"])
     prevention = disease_data.get("prevention", "N/A")
     
+    # Extract Tamil details
+    tamil_name = disease_data.get("பெயர்", label)
+    tamil_type = disease_data.get("வகை", disease_data.get("type", "N/A"))
+    tamil_fertilizer = disease_data.get("உரம்", fertilizer)
+    tamil_water = disease_data.get("நீர்", water)
+    tamil_medicine = disease_data.get("மருந்து", medicine)
+    tamil_organic_medicine = disease_data.get("கரிம மருந்து", organic_medicine)
+    tamil_prevention = disease_data.get("தடுப்பு முறைகள்", prevention)
+    
+    # Extract Hindi details
+    hindi_name = disease_data.get("नाम", label)
+    hindi_type = disease_data.get("प्रकार", disease_data.get("type", "N/A"))
+    hindi_fertilizer = disease_data.get("उर्वरक", fertilizer)
+    hindi_water = disease_data.get("पानी", water)
+    hindi_medicine = disease_data.get("दवा", medicine)
+    hindi_organic_medicine = disease_data.get("जैविक दवा", organic_medicine)
+    hindi_prevention = disease_data.get("रोकथाम", prevention)
+    
+    # Extract Malayalam details
+    malayalam_name = disease_data.get("പേര്", label)
+    malayalam_type = disease_data.get("തരം", disease_data.get("type", "N/A"))
+    malayalam_fertilizer = disease_data.get("വളം", fertilizer)
+    malayalam_water = disease_data.get("വെള്ളം", water)
+    malayalam_medicine = disease_data.get("മരുന്ന്", medicine)
+    malayalam_organic_medicine = disease_data.get("ജൈവ മരുന്ന്", organic_medicine)
+    malayalam_prevention = disease_data.get("തടയൽ", prevention)
+    
+    # Extract Telugu details
+    telugu_name = disease_data.get("పేరు", label)
+    telugu_type = disease_data.get("రకం", disease_data.get("type", "N/A"))
+    telugu_fertilizer = disease_data.get("ఎరువు", fertilizer)
+    telugu_water = disease_data.get("నీరు", water)
+    telugu_medicine = disease_data.get("మందు", medicine)
+    telugu_organic_medicine = disease_data.get("సేంద్రియ మందు", organic_medicine)
+    telugu_prevention = disease_data.get("నివారణ", prevention)
+    
+    # Extract Kannada details
+    kannada_name = disease_data.get("ಹೆಸರು", label)
+    kannada_type = disease_data.get("ರೀತಿ", disease_data.get("type", "N/A"))
+    kannada_fertilizer = disease_data.get("ಎರುವು", fertilizer)
+    kannada_water = disease_data.get("ನೀರು", water)
+    kannada_medicine = disease_data.get("ಮದ್ದು", medicine)
+    kannada_organic_medicine = disease_data.get("ಸಾವಯವ ಮದ್ದು", organic_medicine)
+    kannada_prevention = disease_data.get("ತಡೆಗಟ್ಟುವಿಕೆ", prevention)
+    
+    # Extract Urdu details
+    urdu_name = disease_data.get("نام", label)
+    urdu_type = disease_data.get("قسم", disease_data.get("type", "N/A"))
+    urdu_fertilizer = disease_data.get("کھاد", fertilizer)
+    urdu_water = disease_data.get("پانی", water)
+    urdu_medicine = disease_data.get("دوا", medicine)
+    urdu_organic_medicine = disease_data.get("نامیاتی دوا", organic_medicine)
+    urdu_prevention = disease_data.get("روک تھام", prevention)
+    
     return {
+        # English details (for backward compatibility and email)
         "explanation": explanation,
         "water": water,
         "fertilizer": fertilizer,
         "medicine": medicine,
         "organic_medicine": organic_medicine,
-        "prevention": prevention
+        "prevention": prevention,
+        
+        # Language-specific details
+        "tamil": {
+            "பெயர்": tamil_name,
+            "வகை": tamil_type,
+            "உரம்": tamil_fertilizer,
+            "நீர்": tamil_water,
+            "மருந்து": tamil_medicine,
+            "கரிம மருந்து": tamil_organic_medicine,
+            "தடுப்பு முறைகள்": tamil_prevention
+        },
+        "hindi": {
+            "नाम": hindi_name,
+            "प्रकार": hindi_type,
+            "उर्वरक": hindi_fertilizer,
+            "पानी": hindi_water,
+            "दवा": hindi_medicine,
+            "जैविक दवा": hindi_organic_medicine,
+            "रोकथाम": hindi_prevention
+        },
+        "malayalam": {
+            "പേര്": malayalam_name,
+            "തരം": malayalam_type,
+            "വളം": malayalam_fertilizer,
+            "വെള്ളം": malayalam_water,
+            "മരുന്ന്": malayalam_medicine,
+            "ജൈവ മരുന്ന്": malayalam_organic_medicine,
+            "തടയൽ": malayalam_prevention
+        },
+        "telugu": {
+            "పేరు": telugu_name,
+            "రకం": telugu_type,
+            "ఎరువు": telugu_fertilizer,
+            "నీరు": telugu_water,
+            "మందు": telugu_medicine,
+            "సేంద్రియ మందు": telugu_organic_medicine,
+            "నివారణ": telugu_prevention
+        },
+        "kannada": {
+            "ಹೆಸರು": kannada_name,
+            "ರೀತಿ": kannada_type,
+            "ಎರುವು": kannada_fertilizer,
+            "ನೀರು": kannada_water,
+            "ಮದ್ದು": kannada_medicine,
+            "ಸಾವಯವ ಮದ್ದು": kannada_organic_medicine,
+            "ತಡೆಗಟ್ಟುವಿಕೆ": kannada_prevention
+        },
+        "urdu": {
+            "نام": urdu_name,
+            "قسم": urdu_type,
+            "کھاد": urdu_fertilizer,
+            "پانی": urdu_water,
+            "دوا": urdu_medicine,
+            "نامیاتی دوا": urdu_organic_medicine,
+            "روک تھام": urdu_prevention
+        }
     }
 
 # === Routes ===
@@ -248,7 +417,7 @@ def predict_image():
     label = "Healthy" if best_label.lower() == "healthy" else best_label
     d = disease_details.get(normalize_key(label), {})
 
-    # Use the function to extract details from JSON
+    # Use the updated function to extract details from JSON with multiple languages
     disease_info = extract_disease_details(d, label)
     
     info = [{
@@ -307,7 +476,7 @@ def predict_video():
     info = []
     for l in mc:
         d = disease_details.get(normalize_key(l), {})
-        # Extract disease details
+        # Use the updated function to extract details from JSON with multiple languages
         disease_info = extract_disease_details(d, l)
         info.append({
             "label": l, 
@@ -332,8 +501,8 @@ def send_email():
         return redirect('/')
     try:
         m = Message("🍵 New Contact Request - Tea Plant Disease Detection", 
-                    sender=app.config['MAIL_USERNAME'], 
-                    recipients=['tdaitech@gmail.com'])  # Update recipient email
+                   sender=app.config['MAIL_USERNAME'], 
+                   recipients=['tdaitech@gmail.com'])
         m.body = f"Name:{name}\nEmail:{email}\nMessage:{msgt}"
         if photo and photo.filename:
             fn = secure_filename(photo.filename)
@@ -342,13 +511,15 @@ def send_email():
             with open(fp, 'rb') as f:
                 m.attach(fn, "image/jpeg", f.read())
         mail.send(m)
-        r = Message("✅ Thank you!", sender=app.config['MAIL_USERNAME'], recipients=[email])
+        r = Message("✅ Thank you! - Tea Plant Disease Detection", 
+                   sender=app.config['MAIL_USERNAME'], 
+                   recipients=[email])
         r.body = f"Hi {name},\nWe received your message regarding tea plant disease detection."
         mail.send(r)
         flash("✅ Message sent!", "success")
     except Exception as e:
         print(f"Error sending email: {e}")
-        flash("❌ Failed to send message", "danger")
+        flash("❌ Failed to send", "danger")
     return redirect('/')
 
 if __name__ == "__main__":
